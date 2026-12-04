@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellar Cartographer — Người Vẽ Bản Đồ Sao</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Always-on-top touch buttons: fixed 44px targets, so they stay tappable on phones
+     where the canvas-drawn buttons would shrink to ~9px. */
+  #hud { position: fixed; top: 10px; right: 10px; display: flex; gap: 8px; z-index: 10; }
+  #hud button { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgba(150, 180, 255, .6); background: rgba(10, 18, 38, .85); color: #eef2ff; font: 700 20px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; padding: 0; }
+  #hud button:active { background: rgba(60, 90, 160, .9); }
+  #btn-lang { font-size: 13px; }
+  #btn-music.off { opacity: .45; text-decoration: line-through; }
+  #toast { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); background: rgba(10, 18, 38, .92); color: #eef2ff; border: 1px solid rgba(150, 180, 255, .6); border-radius: 10px; padding: 10px 14px; font: 15px/1.4 system-ui, sans-serif; z-index: 11; opacity: 0; pointer-events: none; transition: opacity .25s; max-width: 86vw; text-align: center; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Stellar Cartographer: fly a survey ship across a star chart, scan planets and log discoveries before fuel or time runs out"></canvas>
+<div id="hud">
+  <button id="btn-music" type="button" aria-label="Nhạc">♪</button>
+  <button id="btn-lang" type="button" aria-label="Ngôn ngữ">EN</button>
+  <button id="btn-rotate" type="button" aria-label="Xoay ngang">⤢</button>
+  <button id="btn-exit" type="button" aria-label="Thoát">✕</button>
+</div>
+<div id="toast" role="status"></div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
