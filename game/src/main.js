@@ -12,7 +12,7 @@ import { BEST_KEY, FIELD, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_REFUEL, EVENT_SCAN } from './world.js';
 import { ACTION_CONFIRM, ACTION_LANG, ACTION_MUTE, ACTION_PAUSE, ACTION_QUIT, createInput } from './input.js';
-import { SCREEN_BYE, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, createRenderer } from './render.js';
+import { SCREEN_BYE, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, createRenderer, pointInRect } from './render.js';
 import { stageShot } from './shots.js';
 import { createAudio } from './audio.js';
 import { t } from './strings.js';
@@ -103,6 +103,7 @@ function runGame() {
     lang = lang === 'vi' ? 'en' : 'vi';
     audio.click();
     syncButtons();
+    if (howtoOpen) renderHowtoText();
   });
   musicBtn.addEventListener('click', () => {
     audio.unlock();
@@ -122,8 +123,43 @@ function runGame() {
     else toast.classList.remove('show');
   });
   syncButtons();
-  // Small hook for the CDP playtest: current screen + music state.
-  window.__game = { screen: () => screen, musicOn: () => audio.musicOn(), muted: () => audio.isMuted(), rotated: () => renderer.isRotated() };
+  // "Cách chơi" modal (DOM overlay): the title screen shows one instruction line;
+  // the full rules live here, opened from the canvas pill beside the start button.
+  // Text is filled from strings.js so the language button re-renders it live.
+  const howtoOverlay = document.getElementById('howto');
+  const howtoTitle = document.getElementById('howto-title');
+  const howtoList = document.getElementById('howto-list');
+  const howtoCloseBtn = document.getElementById('btn-howto-close');
+  let howtoOpen = false;
+  function renderHowtoText() {
+    howtoTitle.textContent = t('howTitle', lang);
+    const items = howtoList.querySelectorAll('li');
+    ['how1', 'how2', 'how3', 'how4'].forEach((key, i) => {
+      items[i].textContent = t(key, lang);
+    });
+    howtoCloseBtn.textContent = t('howClose', lang);
+  }
+  function openHowto() {
+    renderHowtoText();
+    howtoOverlay.classList.remove('hidden');
+    howtoOpen = true;
+    announce(t('howTitle', lang));
+  }
+  function closeHowto() {
+    howtoOverlay.classList.add('hidden');
+    howtoOpen = false;
+  }
+  howtoCloseBtn.addEventListener('click', () => {
+    audio.unlock();
+    audio.click();
+    closeHowto();
+  });
+  howtoOverlay.addEventListener('click', (event) => {
+    if (event.target === howtoOverlay) closeHowto();
+  });
+  // Small hook for the CDP playtest: current screen + music state (+ the modal,
+  // so a screenshot can open it without guessing button pixels).
+  window.__game = { screen: () => screen, musicOn: () => audio.musicOn(), muted: () => audio.isMuted(), rotated: () => renderer.isRotated(), openHowto: () => { if (screen === SCREEN_TITLE && !howtoOpen) openHowto(); }, howtoOpen: () => howtoOpen, howtoRect: () => renderer.howToRect() };
 
   // Screen readers (and anyone watching the page's text) hear the screen changes.
   function announce(message) {
@@ -164,6 +200,21 @@ function runGame() {
 
   function handleActions() {
     const actions = input.takeActions();
+    if (howtoOpen) {
+      // The modal owns the keyboard: Escape closes it, Space/Enter must not start
+      // the game behind it; language and mute still work and re-render the modal.
+      if (actions & ACTION_PAUSE) closeHowto();
+      if (actions & ACTION_LANG) {
+        lang = lang === 'vi' ? 'en' : 'vi';
+        syncButtons();
+        renderHowtoText();
+      }
+      if (actions & ACTION_MUTE) {
+        audio.toggleMute();
+        syncButtons();
+      }
+      return;
+    }
     if (actions & ACTION_LANG) {
       lang = lang === 'vi' ? 'en' : 'vi';
       syncButtons();
@@ -201,10 +252,17 @@ function runGame() {
       const dy = navTarget.y - ship.y;
       const d = Math.hypot(dx, dy);
       if (d < NAV_ARRIVE) {
-        navTarget = null;
-        return { ax: 0, ay: 0, scan: input.scanHeld() || pointerScanning() };
+        // Arrived: brake to a near stop before letting go, so the ship stays in scan range
+        // instead of coasting past the planet it was sent to.
+        const speed = Math.hypot(ship.vx, ship.vy);
+        if (speed < 30) {
+          navTarget = null;
+          return { ax: 0, ay: 0, scan: input.scanHeld() || pointerScanning() };
+        }
+        return { ax: (-ship.vx / speed) * 0.9, ay: (-ship.vy / speed) * 0.9, scan: input.scanHeld() || pointerScanning() };
       }
-      const cruise = 240;
+      // Ease off on approach (speed the thrusters can still cancel over the distance left).
+      const cruise = Math.min(240, 22 * Math.sqrt(d));
       const dvx = (dx / d) * cruise - ship.vx;
       const dvy = (dy / d) * cruise - ship.vy;
       const m = Math.hypot(dvx, dvy);
@@ -266,7 +324,18 @@ function runGame() {
       } else if (screen === SCREEN_PAUSED) {
         screen = SCREEN_PLAY;
         announce(t('startPrompt', lang));
-      } else if (screen === SCREEN_TITLE || screen === SCREEN_OVER || screen === SCREEN_BYE) {
+      } else if (screen === SCREEN_TITLE) {
+        // A click on the "Cách chơi" pill opens the rules modal; anywhere else
+        // on the title starts the game. The pill rect is in field coordinates.
+        const field = renderer.toField(input.pointer.clickX, input.pointer.clickY);
+        if (pointInRect(field.x, field.y, renderer.howToRect())) {
+          audio.unlock();
+          audio.click();
+          openHowto();
+        } else {
+          startGame();
+        }
+      } else if (screen === SCREEN_OVER || screen === SCREEN_BYE) {
         startGame();
       }
     }

@@ -14,10 +14,22 @@
   #hud { position: fixed; top: 10px; right: 10px; display: flex; gap: 8px; z-index: 10; }
   #hud button { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgba(150, 180, 255, .6); background: rgba(10, 18, 38, .85); color: #eef2ff; font: 700 20px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; padding: 0; }
   #hud button:active { background: rgba(60, 90, 160, .9); }
-  #btn-lang { font-size: 13px; }
+  #btn-lang { font-size: 14px; }
   #btn-music.off { opacity: .45; text-decoration: line-through; }
   #toast { position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); background: rgba(10, 18, 38, .92); color: #eef2ff; border: 1px solid rgba(150, 180, 255, .6); border-radius: 10px; padding: 10px 14px; font: 15px/1.4 system-ui, sans-serif; z-index: 11; opacity: 0; pointer-events: none; transition: opacity .25s; max-width: 86vw; text-align: center; }
   #toast.show { opacity: 1; }
+  /* How-to modal: full-screen dim, centred panel, 16px text (Nâu's floor is 14px
+     bold), 48px close button. Hidden until the title screen's "Cách chơi" pill
+     opens it; the full rules live here, the title shows one line only. */
+  #howto { position: fixed; inset: 0; background: rgba(3, 6, 16, .78); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+  #howto.hidden { display: none; }
+  #howto-panel { background: rgba(10, 18, 38, .96); border: 1.5px solid rgba(120, 200, 255, .45); border-radius: 16px; max-width: 560px; width: 100%; max-height: 86vh; overflow-y: auto; padding: 24px 26px; color: #eef4ff; font: 16px/1.55 system-ui, sans-serif; }
+  #howto-panel h2 { margin: 0 0 14px; font-size: 24px; line-height: 1.2; color: #f2c94c; }
+  #howto-panel ol { margin: 0 0 20px; padding-left: 22px; }
+  #howto-panel li { margin: 0 0 10px; }
+  #howto-panel li::marker { color: #8fd8ff; font-weight: 700; }
+  #btn-howto-close { display: block; width: 100%; min-height: 48px; border-radius: 12px; border: 1.5px solid rgba(242, 201, 76, .7); background: rgba(70, 50, 8, .9); color: #ffe9a8; font: 700 18px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+  #btn-howto-close:active { background: rgba(110, 80, 14, .95); }
 </style>
 </head>
 <body>
@@ -29,6 +41,13 @@
   <button id="btn-exit" type="button" aria-label="Thoát">✕</button>
 </div>
 <div id="toast" role="status"></div>
+<div id="howto" class="hidden" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+  <div id="howto-panel">
+    <h2 id="howto-title">Cách chơi</h2>
+    <ol id="howto-list"><li></li><li></li><li></li><li></li></ol>
+    <button id="btn-howto-close" type="button">Đóng</button>
+  </div>
+</div>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

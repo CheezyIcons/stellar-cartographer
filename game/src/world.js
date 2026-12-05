@@ -14,7 +14,8 @@ export const EVENT_OVER = 4;
 export const EVENT_REFUEL = 8;
 
 const PARTICLES = 90;
-const LOG_MAX = 6;
+/** The log keeps every discovery of the run (one per planet), so the panel and the summary can list them all. */
+const LOG_MAX = PLANETS.length;
 
 function dist2(ax, ay, bx, by) {
   const dx = ax - bx;
@@ -39,6 +40,7 @@ export function createWorld(seed) {
     particles: [],
     score: 0,
     discoveries: 0,
+    timeBonus: 0,
     elapsed: 0,
     timeLeft: EXPEDITION_SECONDS,
     scanPlanet: null,
@@ -143,6 +145,7 @@ export function createWorld(seed) {
     for (const p of state.particles) p.active = false;
     state.score = 0;
     state.discoveries = 0;
+    state.timeBonus = 0;
     state.elapsed = 0;
     state.timeLeft = EXPEDITION_SECONDS;
     state.scanPlanet = null;
@@ -345,6 +348,21 @@ export function createWorld(seed) {
     } else if (state.scanPlanet !== null) {
       state.scanPlanet.scanProgress = Math.max(0, state.scanPlanet.scanProgress - dt * 0.6);
       if (state.scanPlanet.scanProgress === 0) state.scanPlanet = null;
+    }
+
+    // --- Early submit: once all nine are scanned, flying back to a station ends
+    // the run, and every second left becomes bonus points — so the player never
+    // sits and waits out the clock with nothing to do (Nâu: Stellar finishes 9/9
+    // with ~100 seconds left).
+    if (state.discoveries === state.planets.length && !state.over) {
+      for (const station of state.stations) {
+        if (dist2(ship.x, ship.y, station.x, station.y) < FUEL.stationRadius * FUEL.stationRadius) {
+          state.timeBonus = Math.floor(state.timeLeft);
+          state.score += state.timeBonus;
+          events |= endExpedition('done');
+          break;
+        }
+      }
     }
 
     if (ship.fuel <= 0) events |= endExpedition('fuel');

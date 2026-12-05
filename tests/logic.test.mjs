@@ -4,7 +4,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, EVENT_HIT, EVENT_OVER, EVENT_REFUEL, EVENT_SCAN } from '../game/src/world.js';
-import { EXPEDITION_SECONDS, FUEL, SCAN } from '../game/src/config.js';
+import { EXPEDITION_SECONDS, FIELD, FUEL, SCAN } from '../game/src/config.js';
+import { pointInRect, titleButtonLayout } from '../game/src/render.js';
 
 const IDLE = { ax: 0, ay: 0, scan: false };
 const FULL = { ax: 1, ay: 0, scan: false };
@@ -173,11 +174,11 @@ describe('scanning and the log', () => {
     assert.equal(world.state.score, before);
   });
 
-  it('the log caps at 6 entries after scanning every planet', () => {
+  it('the log keeps all 9 discoveries after scanning every planet', () => {
     const world = createWorld(7);
     for (const planet of world.state.planets) scanPlanet(world, planet);
     assert.equal(world.state.discoveries, 9);
-    assert.equal(world.state.log.length, 6);
+    assert.equal(world.state.log.length, 9);
   });
 });
 
@@ -252,5 +253,95 @@ describe('timer, hazards, movement', () => {
     assert.equal(world.state.log.length, 0);
     assert.equal(world.state.discoveries, 0);
     assert.equal(world.state.over, false);
+  });
+});
+
+describe('early submit (Nâu: end early once 9/9, time left becomes bonus)', () => {
+  function scanAll(world) {
+    // Scan the planet farthest from every station last: the early-submit rule ends
+    // the run the moment the ninth scan completes inside a station's radius, and
+    // Hành Tinh Tím's scan spot sits inside station beta's radius (found by the
+    // first version of these tests — the run ended mid-scan with reason 'done').
+    const planets = world.state.planets;
+    const last = planets.reduce((a, b) => {
+      const da = Math.min(...world.state.stations.map((s) => Math.hypot(a.x - s.x, a.y - s.y)));
+      const db = Math.min(...world.state.stations.map((s) => Math.hypot(b.x - s.x, b.y - s.y)));
+      return db > da ? b : a;
+    });
+    for (const planet of planets) if (planet !== last) scanPlanet(world, planet);
+    scanPlanet(world, last);
+  }
+
+  it('flying to a station after 9/9 ends the run with a time bonus', () => {
+    const world = createWorld(7);
+    scanAll(world);
+    assert.equal(world.state.discoveries, 9);
+    assert.equal(world.state.over, false);
+    const scoreBefore = world.state.score;
+    const station = world.state.stations[0];
+    moveShipTo(world, station.x, station.y);
+    const events = world.step(1 / 60, IDLE, false);
+    assert.ok(events & EVENT_OVER);
+    assert.equal(world.state.overReason, 'done');
+    assert.ok(world.state.timeBonus > 0);
+    assert.ok(world.state.timeBonus <= EXPEDITION_SECONDS);
+    assert.equal(world.state.score, scoreBefore + world.state.timeBonus);
+  });
+
+  it('9/9 away from a station keeps the run going', () => {
+    const world = createWorld(7);
+    scanAll(world);
+    assert.equal(world.state.discoveries, 9);
+    // Park mid-chart, far from both stations and both storms.
+    moveShipTo(world, 640, 360);
+    const events = stepSeconds(world, 2, IDLE);
+    assert.equal(events & EVENT_OVER, 0);
+    assert.equal(world.state.over, false);
+    assert.equal(world.state.timeBonus, 0);
+  });
+
+  it('reset clears the time bonus', () => {
+    const world = createWorld(7);
+    scanAll(world);
+    const station = world.state.stations[0];
+    moveShipTo(world, station.x, station.y);
+    world.step(1 / 60, IDLE, false);
+    assert.equal(world.state.overReason, 'done');
+    world.reset();
+    assert.equal(world.state.timeBonus, 0);
+    assert.equal(world.state.discoveries, 0);
+    assert.equal(world.state.over, false);
+  });
+});
+
+describe('title how-to button (Nâu: full rules behind a "Cách chơi" button)', () => {
+  // Stub measure: 10px per character, so the layout math is checked, not the font.
+  const measure = (text) => text.length * 10;
+
+  it('lays the start and how-to buttons side by side in one centred row', () => {
+    for (const lang of ['vi', 'en']) {
+      const { start, howto } = titleButtonLayout(lang, measure);
+      assert.equal(start.h, 42);
+      assert.equal(howto.h, 42);
+      assert.equal(start.y, howto.y);
+      assert.equal(howto.x, start.x + start.w + 16);
+      const groupCentre = (start.x + howto.x + howto.w) / 2;
+      assert.equal(groupCentre, FIELD.width / 2);
+      // Both inside the title panel (x 210..1070, panel bottom 590).
+      assert.ok(start.x >= 210 && howto.x + howto.w <= 1070);
+      assert.ok(start.y + 42 <= 590);
+    }
+  });
+
+  it('pointInRect answers inside, outside and null rects', () => {
+    const rect = { x: 100, y: 200, w: 50, h: 40 };
+    assert.ok(pointInRect(125, 220, rect));
+    assert.ok(pointInRect(100, 200, rect)); // edges count
+    assert.ok(pointInRect(150, 240, rect));
+    assert.equal(pointInRect(99, 220, rect), false);
+    assert.equal(pointInRect(151, 220, rect), false);
+    assert.equal(pointInRect(125, 199, rect), false);
+    assert.equal(pointInRect(125, 241, rect), false);
+    assert.equal(pointInRect(125, 220, null), false);
   });
 });
